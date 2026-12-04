@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"github.com/aquilax/truncate"
-	"github.com/awalterschulze/gographviz"
 )
 
 // BuildDotFile builds a GraphViz .dot file from a simplified Dockerfile
@@ -15,39 +14,21 @@ func BuildDotFile(
 	opts BuildOptions,
 ) (string, error) {
 	// Create a new graph
-	graph := gographviz.NewEscape()
-
-	var graphErr error
-	set := func(err error) {
-		if graphErr == nil {
-			graphErr = err
-		}
-	}
-
-	set(graph.SetName("G"))
-	set(graph.SetDir(true))
-	set(graph.AddAttr("G", "compound", "true")) // allow edges between clusters
-	set(graph.AddAttr("G", "nodesep", fmt.Sprintf("%.2f", opts.NodeSep)))
-	set(graph.AddAttr("G", "rankdir", "LR"))
-	set(graph.AddAttr("G", "ranksep", fmt.Sprintf("%.2f", opts.RankSep)))
+	graph := newDotGraph("G")
+	graph.attr("compound", "true") // allow edges between clusters
+	graph.attr("nodesep", fmt.Sprintf("%.2f", opts.NodeSep))
+	graph.attr("rankdir", "LR")
+	graph.attr("ranksep", fmt.Sprintf("%.2f", opts.RankSep))
 	if opts.Concentrate {
-		set(graph.AddAttr("G", "concentrate", "true"))
-	}
-
-	if graphErr != nil {
-		return "", graphErr
+		graph.attr("concentrate", "true")
 	}
 
 	// Add the legend if requested
 	if opts.Legend {
-		if err := addLegend(graph, opts.EdgeStyle); err != nil {
-			return "", err
-		}
+		addLegend(graph, opts.EdgeStyle)
 	}
 
-	if err := addExternalImagesToGraph(graph, simplifiedDockerfile, opts.MaxLabelLength); err != nil {
-		return "", err
-	}
+	addExternalImagesToGraph(graph, simplifiedDockerfile, opts.MaxLabelLength)
 
 	if err := addStages(graph, simplifiedDockerfile, opts.MaxLabelLength, opts.Layers, opts.EdgeStyle); err != nil {
 		return "", err
@@ -55,26 +36,17 @@ func BuildDotFile(
 
 	// Add the ARGS that appear before the first stage, if layers are requested
 	if opts.Layers {
-		if err := addBeforeFirstStage(graph, simplifiedDockerfile); err != nil {
-			return "", err
-		}
+		addBeforeFirstStage(graph, simplifiedDockerfile)
 	}
 
 	return graph.String(), nil
 }
 
 func addExternalImagesToGraph(
-	graph *gographviz.Escape,
+	graph *dotGraph,
 	simplifiedDockerfile SimplifiedDockerfile,
 	maxLabelLength int,
-) error {
-	var graphErr error
-	set := func(err error) {
-		if graphErr == nil {
-			graphErr = err
-		}
-	}
-
+) {
 	for externalImageIndex, externalImage := range simplifiedDockerfile.ExternalImages {
 		label := externalImage.Name
 		if len(label) > maxLabelLength {
@@ -85,40 +57,31 @@ func addExternalImagesToGraph(
 			label = truncate.Truncate(label, maxLabelLength, "...", truncatePosition)
 		}
 
-		set(graph.AddNode(
-			"G",
+		graph.addNode(
+			nil,
 			fmt.Sprintf("external_image_%d", externalImageIndex),
 			map[string]string{
-				"label":     "\"" + label + "\"",
+				"label":     label,
 				"shape":     "box",
 				"width":     "2",
-				"style":     "\"dashed,rounded\"",
+				"style":     "dashed,rounded",
 				"color":     "grey20",
 				"fontcolor": "grey20",
 			},
-		))
+		)
 	}
-
-	return graphErr
 }
 
 func addStages(
-	graph *gographviz.Escape,
+	graph *dotGraph,
 	simplifiedDockerfile SimplifiedDockerfile,
 	maxLabelLength int,
 	layers bool,
 	edgestyle string,
 ) error {
-	var graphErr error
-	set := func(err error) {
-		if graphErr == nil {
-			graphErr = err
-		}
-	}
-
 	for stageIndex, stage := range simplifiedDockerfile.Stages {
 		attrs := map[string]string{
-			"label": "\"" + getStageLabel(stageIndex, stage, maxLabelLength) + "\"",
+			"label": getStageLabel(stageIndex, stage, maxLabelLength),
 			"shape": "box",
 			"style": "rounded",
 			"width": "2",
@@ -126,22 +89,16 @@ func addStages(
 
 		// Add layers if requested
 		if layers {
-			if err := addStageWithLayers(graph, simplifiedDockerfile, stageIndex, stage, attrs); err != nil {
-				return err
-			}
+			addStageWithLayers(graph, simplifiedDockerfile, stageIndex, stage, attrs)
 		} else {
 			// Add the build stages.
 			// Color the last one, because it is the default build target.
 			if stageIndex == len(simplifiedDockerfile.Stages)-1 {
-				attrs["style"] = "\"filled,rounded\""
+				attrs["style"] = "filled,rounded"
 				attrs["fillcolor"] = "grey90"
 			}
 
-			set(graph.AddNode("G", fmt.Sprintf("stage_%d", stageIndex), attrs))
-		}
-
-		if graphErr != nil {
-			return graphErr
+			graph.addNode(nil, fmt.Sprintf("stage_%d", stageIndex), attrs)
 		}
 
 		// Add the edges for this build stage
@@ -152,27 +109,18 @@ func addStages(
 		}
 	}
 
-	return graphErr
+	return nil
 }
 
 func addStageWithLayers(
-	graph *gographviz.Escape,
+	graph *dotGraph,
 	simplifiedDockerfile SimplifiedDockerfile,
 	stageIndex int,
 	stage Stage,
 	attrs map[string]string,
-) error {
-	var graphErr error
-	set := func(err error) {
-		if graphErr == nil {
-			graphErr = err
-		}
-	}
-
-	cluster := fmt.Sprintf("cluster_stage_%d", stageIndex)
-
+) {
 	clusterAttrs := map[string]string{
-		"label":  "\"" + getStageLabel(stageIndex, stage, 0) + "\"",
+		"label":  getStageLabel(stageIndex, stage, 0),
 		"margin": "16",
 	}
 
@@ -181,71 +129,58 @@ func addStageWithLayers(
 		clusterAttrs["fillcolor"] = "grey90"
 	}
 
-	set(graph.AddSubGraph("G", cluster, clusterAttrs))
+	cluster := graph.addSubgraph(fmt.Sprintf("cluster_stage_%d", stageIndex), clusterAttrs)
 
 	for layerIndex, layer := range stage.Layers {
-		attrs["label"] = "\"" + layer.Label + "\""
+		attrs["label"] = layer.Label
 		attrs["penwidth"] = "0.5"
-		attrs["style"] = "\"filled,rounded\""
+		attrs["style"] = "filled,rounded"
 		attrs["fillcolor"] = "white"
-		set(graph.AddNode(
+		graph.addNode(
 			cluster,
 			fmt.Sprintf("stage_%d_layer_%d", stageIndex, layerIndex),
 			attrs,
-		))
+		)
 
 		// Add edges between layers to guarantee the correct order
 		if layerIndex > 0 {
-			set(graph.AddEdge(
-				fmt.Sprintf("stage_%d_layer_%d", stageIndex, layerIndex-1),
-				fmt.Sprintf("stage_%d_layer_%d", stageIndex, layerIndex),
-				true,
+			graph.addEdge(
+				fmt.Sprintf("stage_%d_layer_%d", stageIndex, layerIndex-1), "",
+				fmt.Sprintf("stage_%d_layer_%d", stageIndex, layerIndex), "",
 				nil,
-			))
+			)
 		}
 	}
-
-	return graphErr
 }
 
 func addBeforeFirstStage(
-	graph *gographviz.Escape,
+	graph *dotGraph,
 	simplifiedDockerfile SimplifiedDockerfile,
-) error {
+) {
 	if len(simplifiedDockerfile.BeforeFirstStage) == 0 {
-		return nil
+		return
 	}
 
-	var graphErr error
-	set := func(err error) {
-		if graphErr == nil {
-			graphErr = err
-		}
-	}
-
-	set(graph.AddSubGraph(
-		"G",
+	cluster := graph.addSubgraph(
 		"cluster_before_first_stage",
-		map[string]string{"label": "\"Before First Stage\""},
-	))
+		map[string]string{"label": "Before First Stage"},
+	)
 	for argIndex, arg := range simplifiedDockerfile.BeforeFirstStage {
-		set(graph.AddNode(
-			"cluster_before_first_stage",
+		graph.addNode(
+			cluster,
 			fmt.Sprintf("before_first_stage_%d", argIndex),
 			map[string]string{
-				"label": "\"" + arg.Label + "\"",
+				"label": arg.Label,
 				"shape": "box",
 				"style": "rounded",
 				"width": "2",
 			},
-		))
+		)
 	}
-
-	return graphErr
 }
 
 func addEdgesForStage(
-	stageIndex int, stage Stage, graph *gographviz.Escape,
+	stageIndex int, stage Stage, graph *dotGraph,
 	simplifiedDockerfile SimplifiedDockerfile, layers bool, edgestyle string,
 ) error {
 	for layerIndex, layer := range stage.Layers {
@@ -276,70 +211,53 @@ func addEdgesForStage(
 				targetNodeID = targetNodeID + fmt.Sprintf("_layer_%d", layerIndex)
 			}
 
-			if err := graph.AddEdge(sourceNodeID, targetNodeID, true, edgeAttrs); err != nil {
-				return err
-			}
+			graph.addEdge(sourceNodeID, "", targetNodeID, "", edgeAttrs)
 		}
 	}
 	return nil
 }
 
-func addLegend(graph *gographviz.Escape, edgestyle string) error {
-	var graphErr error
-	set := func(err error) {
-		if graphErr == nil {
-			graphErr = err
-		}
-	}
+func addLegend(graph *dotGraph, edgestyle string) {
+	cluster := graph.addSubgraph("cluster_legend", nil)
 
-	set(graph.AddSubGraph("G", "cluster_legend", nil))
-
-	set(graph.AddNode("cluster_legend", "key",
-		map[string]string{
-			"shape":    "plaintext",
-			"fontname": "monospace",
-			"fontsize": "10",
-			"label": `<<table border="0" cellpadding="2" cellspacing="0" cellborder="0">
+	graph.addHTMLNode(cluster, "key",
+		`<table border="0" cellpadding="2" cellspacing="0" cellborder="0">
 	<tr><td align="right" port="i0">FROM&nbsp;...&nbsp;</td></tr>
 	<tr><td align="right" port="i1">COPY --from=...&nbsp;</td></tr>
 	<tr><td align="right" port="i2">RUN --mount=(.*)from=...&nbsp;</td></tr>
-</table>>`,
-		},
-	))
-	set(graph.AddNode("cluster_legend", "key2",
+</table>`,
 		map[string]string{
 			"shape":    "plaintext",
 			"fontname": "monospace",
 			"fontsize": "10",
-			"label": `<<table border="0" cellpadding="2" cellspacing="0" cellborder="0">
+		},
+	)
+	graph.addHTMLNode(cluster, "key2",
+		`<table border="0" cellpadding="2" cellspacing="0" cellborder="0">
 	<tr><td port="i0">&nbsp;</td></tr>
 	<tr><td port="i1">&nbsp;</td></tr>
 	<tr><td port="i2">&nbsp;</td></tr>
-</table>>`,
+</table>`,
+		map[string]string{
+			"shape":    "plaintext",
+			"fontname": "monospace",
+			"fontsize": "10",
 		},
-	))
+	)
 
-	set(graph.AddPortEdge("key", "i0:e", "key2", "i0:w", true, nil))
+	graph.addEdge("key", "i0:e", "key2", "i0:w", nil)
 
 	copyEdgeAttrs := map[string]string{"arrowhead": "empty"}
 	if edgestyle == "default" {
 		copyEdgeAttrs["style"] = "dashed"
 	}
-	set(graph.AddPortEdge(
-		"key", "i1:e", "key2", "i1:w", true,
-		copyEdgeAttrs,
-	))
+	graph.addEdge("key", "i1:e", "key2", "i1:w", copyEdgeAttrs)
 
 	mountEdgeAttrs := map[string]string{"arrowhead": "ediamond"}
 	if edgestyle == "default" {
 		mountEdgeAttrs["style"] = "dotted"
 	}
-	set(graph.AddPortEdge(
-		"key", "i2:e", "key2", "i2:w", true,
-		mountEdgeAttrs,
-	))
-
-	return graphErr
+	graph.addEdge("key", "i2:e", "key2", "i2:w", mountEdgeAttrs)
 }
 
 func getStageLabel(stageIndex int, stage Stage, maxLabelLength int) string {
