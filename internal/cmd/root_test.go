@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"os"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -706,7 +708,14 @@ It creates a visual graph representation of the build process.
 				if err != nil {
 					t.Errorf("%s: %v", tt.name, err)
 				}
-				if diff := cmp.Diff(tt.wantOutFileContent, string(outFileContent)); diff != "" {
+				want, got := tt.wantOutFileContent, string(outFileContent)
+				if strings.HasSuffix(tt.wantOutFile, ".canon") {
+					// Graphviz versions differ in where they place edges
+					// within a graph or cluster, so compare canon output
+					// independently of edge order within each block.
+					want, got = normalizeCanonEdgeOrder(want), normalizeCanonEdgeOrder(got)
+				}
+				if diff := cmp.Diff(want, got); diff != "" {
 					t.Errorf("Output mismatch (-want +got):\n%s", diff)
 				}
 			}
@@ -742,5 +751,173 @@ func checkWantOut(t *testing.T, tt test, buf *bytes.Buffer) {
 				cmp.Diff(tt.wantOutRegex, buf.String()),
 			)
 		}
+	}
+}
+
+// normalizeCanonEdgeOrder rewrites Graphviz canon output so that, within each
+// graph or subgraph block, all edge statements are sorted and placed after the
+// other statements. Everything else, including node order and the block an
+// edge belongs to, is preserved.
+func normalizeCanonEdgeOrder(canon string) string {
+	type block struct {
+		items []string
+		edges []string
+	}
+
+	var stack []*block
+	root := &block{}
+	current := root
+	var stmt []string
+
+	for line := range strings.SplitSeq(canon, "\n") {
+		trimmed := strings.TrimSpace(line)
+
+		if len(stmt) == 0 && trimmed == "" {
+			current.items = append(current.items, line)
+			continue
+		}
+
+		stmt = append(stmt, line)
+		if !strings.HasSuffix(trimmed, ";") &&
+			!strings.HasSuffix(trimmed, "{") &&
+			trimmed != "}" {
+			continue
+		}
+
+		text := strings.Join(stmt, "\n")
+		stmt = nil
+
+		switch {
+		case strings.HasSuffix(trimmed, "{"):
+			stack = append(stack, current)
+			current = &block{items: []string{text}}
+		case trimmed == "}" && len(stack) > 0:
+			slices.Sort(current.edges)
+			rendered := strings.Join(
+				append(append(current.items, current.edges...), text), "\n",
+			)
+			current = stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			current.items = append(current.items, rendered)
+		case strings.Contains(strings.SplitN(text, "\n", 2)[0], " -> "):
+			current.edges = append(current.edges, text)
+		default:
+			current.items = append(current.items, text)
+		}
+	}
+
+	slices.Sort(root.edges)
+	return strings.Join(append(append(root.items, root.edges...), stmt...), "\n")
+}
+
+func Test_normalizeCanonEdgeOrder(t *testing.T) {
+	tests := []struct {
+		name string
+		a    string
+		b    string
+		same bool
+	}{
+		{
+			name: "edges interleaved with nodes match edges at the end of their block",
+			a: `digraph G {
+	graph [compound=true,
+		rankdir=LR
+	];
+	subgraph cluster_stage_0 {
+		graph [label=ubuntu];
+		a	[label=a];
+		b	[label=b];
+		a -> b;
+		c	[label=c];
+		b -> c;
+	}
+	x	[label=x,
+		shape=box];
+	x -> a	[arrowhead=empty,
+		ltail=cluster_stage_0];
+	y	[label=y];
+	y -> b;
+}
+`,
+			b: `digraph G {
+	graph [compound=true,
+		rankdir=LR
+	];
+	subgraph cluster_stage_0 {
+		graph [label=ubuntu];
+		a	[label=a];
+		b	[label=b];
+		c	[label=c];
+		a -> b;
+		b -> c;
+	}
+	x	[label=x,
+		shape=box];
+	y	[label=y];
+	y -> b;
+	x -> a	[arrowhead=empty,
+		ltail=cluster_stage_0];
+}
+`,
+			same: true,
+		},
+		{
+			name: "edges moved to a different block do not match",
+			a: `digraph G {
+	subgraph cluster_stage_0 {
+		a	[label=a];
+		b	[label=b];
+		a -> b;
+	}
+}
+`,
+			b: `digraph G {
+	subgraph cluster_stage_0 {
+		a	[label=a];
+		b	[label=b];
+	}
+	a -> b;
+}
+`,
+			same: false,
+		},
+		{
+			name: "edge attributes still have to match",
+			a: `digraph G {
+	a -> b	[arrowhead=empty];
+}
+`,
+			b: `digraph G {
+	a -> b	[arrowhead=ediamond];
+}
+`,
+			same: false,
+		},
+		{
+			name: "node order still has to match",
+			a: `digraph G {
+	a	[label=a];
+	b	[label=b];
+}
+`,
+			b: `digraph G {
+	b	[label=b];
+	a	[label=a];
+}
+`,
+			same: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			diff := cmp.Diff(normalizeCanonEdgeOrder(tt.a), normalizeCanonEdgeOrder(tt.b))
+			if tt.same && diff != "" {
+				t.Errorf("expected equal after normalization (-a +b):\n%s", diff)
+			}
+			if !tt.same && diff == "" {
+				t.Errorf("expected a difference after normalization, got none")
+			}
+		})
 	}
 }

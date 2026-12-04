@@ -67,6 +67,13 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install graphviz
 
+      # Homebrew ships the latest Graphviz, so this catches output changes
+      # in newer releases than the Ubuntu package. The integration test
+      # needs Docker, which macOS runners don't have.
+      - name: '[macOS] Run the tests'
+        if: runner.os == 'macOS'
+        run: go test -skip '^TestIntegration' ./...
+
       - name: '[Ubuntu] Install graphviz'
         if: runner.os == 'Linux'
         run: sudo apt install --no-install-recommends -y graphviz graphviz-tools
