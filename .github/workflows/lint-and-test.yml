@@ -32,7 +32,7 @@ jobs:
         run: mise run lint
 
       - name: Install graphviz
-        run: sudo apt install --no-install-recommends -y graphviz
+        run: sudo apt install --no-install-recommends -y graphviz graphviz-tools
 
       - name: Run the tests
         run: mise run test
@@ -69,7 +69,7 @@ jobs:
 
       - name: '[Ubuntu] Install graphviz'
         if: runner.os == 'Linux'
-        run: sudo apt install --no-install-recommends -y graphviz
+        run: sudo apt install --no-install-recommends -y graphviz graphviz-tools
 
       - name: '[Windows] Install graphviz'
         if: runner.os == 'Windows'

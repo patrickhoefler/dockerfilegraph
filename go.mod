@@ -1,6 +1,6 @@
 module github.com/patrickhoefler/dockerfilegraph
 
-go 1.26.1
+go 1.26.8
 
 require (
 	github.com/aquilax/truncate v1.0.1
