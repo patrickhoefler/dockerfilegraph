@@ -32,7 +32,7 @@ jobs:
         run: mise run lint
 
       - name: Install graphviz
-        run: sudo apt install --no-install-recommends -y graphviz graphviz-tools
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y graphviz graphviz-tools
 
       - name: Run the tests
         run: mise run test
@@ -67,9 +67,16 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install graphviz
 
+      # Homebrew ships the latest Graphviz, so this catches output changes
+      # in newer releases than the Ubuntu package. The integration test
+      # needs Docker, which macOS runners don't have.
+      - name: '[macOS] Run the tests'
+        if: runner.os == 'macOS'
+        run: go test -skip '^TestIntegration' ./...
+
       - name: '[Ubuntu] Install graphviz'
         if: runner.os == 'Linux'
-        run: sudo apt install --no-install-recommends -y graphviz graphviz-tools
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y graphviz graphviz-tools
 
       - name: '[Windows] Install graphviz'
         if: runner.os == 'Windows'
