@@ -3,10 +3,10 @@ FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e2
 
 LABEL org.opencontainers.image.source="https://github.com/patrickhoefler/dockerfilegraph"
 
-# renovate: datasource=repology depName=alpine_3_25/font-dejavu versioning=loose
+# renovate: datasource=apk depName=font-dejavu versioning=apk registryUrl=https://dl-cdn.alpinelinux.org/alpine?branch=v3.25&components=main,community&arch=x86_64
 ENV FONT_DEJAVU_VERSION="2.37-r6"
 
-# renovate: datasource=repology depName=alpine_3_25/graphviz versioning=loose
+# renovate: datasource=apk depName=graphviz versioning=apk registryUrl=https://dl-cdn.alpinelinux.org/alpine?branch=v3.25&components=main,community&arch=x86_64
 ENV GRAPHVIZ_VERSION="12.2.1-r3"
 
 RUN apk add --update --no-cache \

@@ -7,7 +7,7 @@
         "/^Dockerfile/"
       ],
       "matchStrings": [
-        "#\\s*renovate:\\s*datasource=(?<datasource>.*?) depName=(?<depName>.*?)( versioning=(?<versioning>.*?))?\\sENV .*?_VERSION=\"(?<currentValue>.*)\"\\s"
+        "#\\s*renovate:\\s*datasource=(?<datasource>.*?) depName=(?<depName>.*?)( versioning=(?<versioning>.*?))?( registryUrl=(?<registryUrl>.*?))?\\sENV .*?_VERSION=\"(?<currentValue>.*)\"\\s"
       ],
       "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver{{/if}}"
     }
@@ -35,6 +35,12 @@
         "ubuntu"
       ],
       "versioning": "regex:^(?<compatibility>[a-z]+)-?(?<minor>\\d+)?$"
+    },
+    {
+      "matchPackageNames": [
+        "*"
+      ],
+      "abandonmentThreshold": "2 years"
     }
   ],
   "postUpdateOptions": [
