@@ -2,7 +2,7 @@
 idiomatic_version_file_enable_tools = ["go"]
 
 [tools]
-golangci-lint = "2.15.0"
+golangci-lint = "2.16.0"
 
 [tasks.build]
 description = "Build the dockerfilegraph binary"
