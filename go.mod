@@ -5,7 +5,7 @@ go 1.26.8
 require (
 	github.com/aquilax/truncate v1.0.1
 	github.com/google/go-cmp v0.7.0
-	github.com/moby/buildkit v0.35.1
+	github.com/moby/buildkit v0.35.2
 	github.com/spf13/afero v1.16.1
 	github.com/spf13/cobra v1.10.2
 )
