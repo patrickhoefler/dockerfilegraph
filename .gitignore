@@ -17,6 +17,9 @@ dist
 # go build
 dockerfilegraph
 
+# scripts/third-party-licenses.sh
+THIRD_PARTY_LICENSES.txt
+
 # dockerfilegraph
 Dockerfile.*
 !Dockerfile.golden.dot

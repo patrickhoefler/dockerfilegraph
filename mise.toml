@@ -21,7 +21,7 @@ go build -ldflags "-s -w \
 
 [tasks.build-docker-image]
 description = "Build the Docker image"
-depends = ["build-linux"]
+depends = ["build-linux", "third-party-licenses"]
 run = "docker build -t dockerfilegraph -f Dockerfile ."
 
 [tasks.build-linux]
@@ -75,3 +75,7 @@ run = "golangci-lint run"
 [tasks.test]
 description = "Run tests"
 run = "go test ./..."
+
+[tasks.third-party-licenses]
+description = "Generate the third-party license file"
+run = "scripts/third-party-licenses.sh"

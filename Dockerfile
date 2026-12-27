@@ -19,8 +19,9 @@ RUN apk add --update --no-cache \
 # Run as non-root user
 USER app
 
-# This only works after running `task build-linux`
+# This only works after running `mise run build-docker-image`
 # or when using goreleaser
+COPY LICENSE THIRD_PARTY_LICENSES.txt /licenses/
 COPY dockerfilegraph /
 
 ENTRYPOINT ["/dockerfilegraph"]

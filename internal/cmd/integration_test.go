@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -27,6 +28,20 @@ func TestIntegrationCLIGeneratesOutputFile(t *testing.T) {
 	defer func() {
 		if err := os.Remove(binPath); err != nil && !os.IsNotExist(err) {
 			t.Errorf("failed to remove built binary %s: %v", binPath, err)
+		}
+	}()
+
+	// Generate the third-party license texts that are copied into the image
+	licensesCmd := exec.Command("mise", "run", "third-party-licenses")
+	licensesCmd.Dir = projectRoot
+	licensesOut, err := licensesCmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("mise run third-party-licenses failed: %v\nOutput:\n%s", err, string(licensesOut))
+	}
+	licensesPath := filepath.Join(projectRoot, "THIRD_PARTY_LICENSES.txt")
+	defer func() {
+		if err := os.Remove(licensesPath); err != nil && !os.IsNotExist(err) {
+			t.Errorf("failed to remove generated licenses %s: %v", licensesPath, err)
 		}
 	}()
 
@@ -73,6 +88,54 @@ func TestIntegrationCLIGeneratesOutputFile(t *testing.T) {
 	}
 
 	checkGoldenFile(t, outputBytes)
+	checkImageLicenses(t, projectRoot)
+}
+
+// checkImageLicenses verifies that the image contains the project license and
+// the license texts of everything that is compiled into the released binaries.
+func checkImageLicenses(t *testing.T, projectRoot string) {
+	projectLicense, err := os.ReadFile(filepath.Join(projectRoot, "LICENSE"))
+	if err != nil {
+		t.Fatalf("failed to read project license: %v", err)
+	}
+	if diff := cmp.Diff(string(projectLicense), readImageFile(t, "/licenses/LICENSE")); diff != "" {
+		t.Errorf("project license in image does not match LICENSE (-want +got):\n%s", diff)
+	}
+
+	thirdParty := readImageFile(t, "/licenses/THIRD_PARTY_LICENSES.txt")
+	tests := []struct {
+		name string
+		want string
+	}{
+		{name: "Go standard library", want: "\nGo standard library go"},
+		{name: "direct dependency", want: "\ngithub.com/spf13/cobra v"},
+		{name: "indirect dependency", want: "\ngithub.com/spf13/pflag v"},
+		{name: "Windows-only dependency", want: "\ngithub.com/inconshreveable/mousetrap v"},
+		{name: "license text", want: "Apache License"},
+		{name: "patent grant", want: "Additional IP Rights Grant (Patents)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if !strings.Contains(thirdParty, tt.want) {
+				t.Errorf("third-party licenses do not contain %q", tt.want)
+			}
+		})
+	}
+
+	// Modules that are only used by tests are not part of the binary.
+	if strings.Contains(thirdParty, "\ngithub.com/google/go-cmp v") {
+		t.Error("third-party licenses contain the test-only module go-cmp")
+	}
+}
+
+func readImageFile(t *testing.T, path string) string {
+	t.Helper()
+	cmd := exec.Command("docker", "run", "--rm", "--entrypoint", "cat", "dockerfilegraph-test", path)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("failed to read %s from image: %v\nOutput:\n%s", path, err, string(out))
+	}
+	return string(out)
 }
 
 func checkGoldenFile(t *testing.T, dotBytes []byte) {
