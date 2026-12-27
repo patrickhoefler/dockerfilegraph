@@ -1,5 +1,9 @@
 version: 2
 
+before:
+  hooks:
+    - scripts/third-party-licenses.sh
+
 builds:
   - env:
       - CGO_ENABLED=0
@@ -13,11 +17,20 @@ builds:
       - -X github.com/patrickhoefler/dockerfilegraph/internal/cmd.gitCommit={{.Commit}}
       - -X github.com/patrickhoefler/dockerfilegraph/internal/cmd.buildDate={{.Date}}
 
+archives:
+  - files:
+      - LICENSE
+      - README.md
+      - THIRD_PARTY_LICENSES.txt
+
 changelog:
   disable: true
 
 dockers:
   - dockerfile: Dockerfile
+    extra_files:
+      - LICENSE
+      - THIRD_PARTY_LICENSES.txt
     image_templates:
       - 'ghcr.io/patrickhoefler/dockerfilegraph:latest'
       - 'ghcr.io/patrickhoefler/dockerfilegraph:{{ .Major }}'
@@ -37,5 +50,6 @@ brews:
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
     homepage: https://github.com/patrickhoefler/dockerfilegraph
     description: 'Visualize your multi-stage Dockerfile'
+    license: MIT
     dependencies:
       - graphviz
