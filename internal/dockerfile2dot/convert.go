@@ -25,8 +25,7 @@ const (
 )
 
 var (
-	dollarVarRegex = regexp.MustCompile(`\$([A-Za-z_][A-Za-z0-9_]*)`)
-	bracedVarRegex = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+	argVarRegex    = regexp.MustCompile(`\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)`)
 	fromFlagRegex  = regexp.MustCompile("--from=(.+)")
 	mountFlagRegex = regexp.MustCompile("--mount=.*from=(.+?)(?:,| |$)")
 )
@@ -333,11 +332,7 @@ func appendAndResolveArgReplacement(
 	newArgReplacement ArgReplacement,
 ) []ArgReplacement {
 	// Resolve the new ARG using previous, already-resolved ARGs
-	resolvedValue := newArgReplacement.Value
-	for _, prevArg := range argReplacements {
-		resolvedValue = strings.ReplaceAll(resolvedValue, "$"+prevArg.Key, prevArg.Value)
-		resolvedValue = strings.ReplaceAll(resolvedValue, "${"+prevArg.Key+"}", prevArg.Value)
-	}
+	resolvedValue := replaceArgVars(newArgReplacement.Value, argReplacements)
 	// Remove any remaining ARG patterns
 	resolvedValue = stripRemainingArgPatterns(resolvedValue)
 	return append(argReplacements, ArgReplacement{Key: newArgReplacement.Key, Value: resolvedValue})
@@ -346,17 +341,20 @@ func appendAndResolveArgReplacement(
 // stripRemainingArgPatterns replaces any remaining $VAR or ${VAR} patterns in s with an empty string.
 // It's intended to be called after defined ARGs have already been substituted into s.
 func stripRemainingArgPatterns(s string) string {
-	s = dollarVarRegex.ReplaceAllString(s, "")
-	s = bracedVarRegex.ReplaceAllString(s, "")
-	return s
+	return argVarRegex.ReplaceAllString(s, "")
 }
 
 // replaceArgVars replaces ARG variables in a string using fully resolved replacements.
 func replaceArgVars(baseImage string, resolvedReplacements []ArgReplacement) string {
-	result := baseImage
-	for _, r := range resolvedReplacements {
-		result = strings.ReplaceAll(result, "$"+r.Key, r.Value)
-		result = strings.ReplaceAll(result, "${"+r.Key+"}", r.Value)
-	}
-	return result
+	// Match complete variable names so a shorter ARG cannot replace the
+	// prefix of a longer one (e.g. BASE must not match $BASE_IMAGE).
+	return argVarRegex.ReplaceAllStringFunc(baseImage, func(token string) string {
+		name := strings.Trim(token[1:], "{}")
+		for _, r := range resolvedReplacements {
+			if r.Key == name {
+				return r.Value
+			}
+		}
+		return token
+	})
 }
