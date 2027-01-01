@@ -921,3 +921,28 @@ func Test_normalizeCanonEdgeOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestRootCmdARGNames(t *testing.T) {
+	// The graph must contain the full ARG's image, not a shorter ARG with
+	// the suffix of the longer variable accidentally attached to it.
+	t.Chdir(t.TempDir())
+	var buf bytes.Buffer
+	inputFS := afero.NewMemMapFs()
+	dockerfile := []byte("ARG BASE=alpine\nARG BASE_IMAGE=debian\nARG IMAGE=$BASE_IMAGE:bookworm\nFROM $IMAGE AS final\n")
+	if err := afero.WriteFile(inputFS, "Dockerfile", dockerfile, 0644); err != nil {
+		t.Fatal(err)
+	}
+	command := cmd.NewRootCmd(&buf, inputFS, "dot")
+	command.SetArgs([]string{"--output", "raw", "--max-label-length", "80"})
+	if err := command.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	output, err := os.ReadFile("Dockerfile.raw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(output), "label=\"debian:bookworm\"") ||
+		!strings.Contains(string(output), "external_image_0->stage_0") {
+		t.Fatalf("Expected resolved external image and dependency in DOT, got:\n%s", output)
+	}
+}

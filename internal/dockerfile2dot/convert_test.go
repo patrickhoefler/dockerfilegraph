@@ -918,3 +918,46 @@ RUN echo other`),
 		})
 	}
 }
+
+func TestARGNamesAreNotPrefixes(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "unbraced FROM",
+			input: "ARG BASE=alpine\nARG BASE_IMAGE=debian\nFROM $BASE_IMAGE",
+			want:  "debian",
+		},
+		{
+			name:  "nested ARG",
+			input: "ARG BASE=alpine\nARG BASE_IMAGE=debian\nARG IMAGE=$BASE_IMAGE:bookworm\nFROM $IMAGE",
+			want:  "debian:bookworm",
+		},
+		{
+			name:  "braced FROM",
+			input: "ARG BASE=alpine\nARG BASE_IMAGE=debian\nFROM ${BASE_IMAGE}:bookworm",
+			want:  "debian:bookworm",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := dockerfileToSimplifiedDockerfile([]byte(tt.input), ParseOptions{MaxLabelLength: 80})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []ExternalImage{{ID: tt.want, Name: tt.want}}
+			if diff := cmp.Diff(want, got.ExternalImages); diff != "" {
+				t.Errorf("External images mismatch (-want +got):\n%s", diff)
+			}
+			wantDependency := []WaitFor{{ID: tt.want, Type: waitForFrom}}
+			if diff := cmp.Diff(wantDependency, got.Stages[0].Layers[0].WaitFors); diff != "" {
+				t.Errorf("FROM dependencies mismatch (-want +got):\n%s", diff)
+			}
+			if got.Stages[0].Layers[0].Label != "FROM "+tt.want {
+				t.Errorf("FROM label = %q, want %q", got.Stages[0].Layers[0].Label, "FROM "+tt.want)
+			}
+		})
+	}
+}
